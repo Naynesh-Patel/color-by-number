@@ -301,6 +301,21 @@ void main() {
       expect(restored.isCellFilled(10, 10), isTrue);
       expect(restored.coloredPixelsCount, 1);
       expect(restored.totalPaintablePixels, maxArt.totalPaintablePixels);
+
+      // 4. Direct photo upload mode: auto full resolution (280w) + 96 colors
+      final richPhoto = img.Image(width: 240, height: 320, numChannels: 4);
+      _fillPhotoRegion(richPhoto, left: 0, top: 0, right: 240, bottom: 320);
+      final directArt = await ImageConverterService.convertImageToArtwork(
+        bytes: _encodePng(richPhoto),
+        title: 'My Photo Art',
+        targetResolution: ImageConverterService.maxGridWidth,
+        maxColors: 96,
+        autoTrimBorders: true,
+      );
+      expect(directArt.width, 280);
+      expect(directArt.height, 373);
+      expect(directArt.colors.length, greaterThan(60));
+      expect(directArt.colors.length, lessThanOrEqualTo(96));
     });
   });
 }

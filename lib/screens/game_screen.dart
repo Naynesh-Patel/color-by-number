@@ -130,6 +130,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   }
 
   void _openCompletionCompare() {
+    if (widget.artwork.isCustom) return;
     setState(() {
       _showCompletionCompare = true;
     });
@@ -683,8 +684,10 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         if (widget.artwork.tryFillCell(x, y, _selectedColorId)) {
           _hintCells.remove('$x,$y');
           filled++;
+          if (filled >= 6) break;
         }
       }
+      if (filled >= 6) break;
     }
 
     if (filled > 0) {
@@ -783,9 +786,11 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
               children: [
                 _buildHeader(context),
 
-                // Canvas Area or Post-Completion Before/After Split View
+                // Canvas Area or Post-Completion Before/After Split View (non-custom only)
                 Expanded(
-                  child: (_isFinished && _showCompletionCompare)
+                  child: (_isFinished &&
+                          _showCompletionCompare &&
+                          !widget.artwork.isCustom)
                       ? _buildCompletionCompareView()
                       : LayoutBuilder(
                     builder: (context, constraints) {
@@ -988,7 +993,9 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                               ],
                             ),
                           ),
-                          if (_isFinished && !_showCompletionCompare)
+                          if (_isFinished &&
+                              !_showCompletionCompare &&
+                              !widget.artwork.isCustom)
                             Positioned(
                               left: 14,
                               bottom: 14,
@@ -1379,6 +1386,28 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         children: [
           Row(
             children: [
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF6C5CE7),
+                  side: BorderSide(color: Colors.grey.shade300),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: () => setState(() => _showCompletionCompare = false),
+                icon: const Icon(Icons.grid_view_rounded, size: 16),
+                label: const Text(
+                  'View Pixels',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 child: Container(
                   padding: const EdgeInsets.symmetric(
@@ -1412,28 +1441,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                       ),
                     ],
                   ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: const Color(0xFF6C5CE7),
-                  side: BorderSide(color: Colors.grey.shade300),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  visualDensity: VisualDensity.compact,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                onPressed: () => setState(() => _showCompletionCompare = false),
-                icon: const Icon(Icons.grid_view_rounded, size: 16),
-                label: const Text(
-                  'View Pixels',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                 ),
               ),
             ],

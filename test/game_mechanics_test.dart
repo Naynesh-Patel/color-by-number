@@ -255,10 +255,10 @@ void main() {
       expect(visible.right, closeTo(maxW, 1e-6));
       expect(visible.bottom, closeTo(maxH, 1e-6));
 
-      // Magic wand fills 1 whole color cleanly across the entire grid
+      // Magic wand fills 6 cells of color #1 per tap cleanly across the grid
       await tester.tap(find.byIcon(Icons.auto_fix_high));
       await tester.pump();
-      expect(bigArt.isColorCompleted(1), isTrue);
+      expect(bigArt.coloredPixelsCount, 6);
       expect(bigArt.getRemainingCountForColor(2), greaterThan(0));
 
       // Zoom In scales smoothly from ~0.21 (does not jump above 1.0)
@@ -268,10 +268,25 @@ void main() {
           PixelArtPainter.extract2DScale(painter.transformationController!.value);
       expect(zoomedScale, closeTo(scale * 1.45, 0.01));
 
-      // Complete second (last) color via Magic Wand to open completion dialog
-      await tester.tap(find.byIcon(Icons.auto_fix_high));
+      // Verify completion dialog Back to Gallery + Cancel buttons
+      final miniArt = Artwork(
+        id: 'mini_complete',
+        title: 'Mini Complete',
+        category: 'Custom',
+        width: 2,
+        height: 2,
+        colors: const [PixelColor(id: 1, color: Color(0xFFE53935), name: 'Red')],
+        grid: const [
+          [1, 1],
+          [1, 1],
+        ],
+      );
+      await tester.pumpWidget(MaterialApp(home: GameScreen(artwork: miniArt)));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.byIcon(Icons.auto_fix_high));
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 120)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
       expect(find.text('Back to Gallery'), findsOneWidget);
       expect(find.text('Cancel'), findsOneWidget);
 
@@ -280,8 +295,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('Back to Gallery'), findsNothing);
-      expect(find.text('Big Portrait'), findsOneWidget);
-      expect(bigArt.isCompleted, isTrue);
+      expect(find.text('Mini Complete'), findsOneWidget);
+      expect(miniArt.isCompleted, isTrue);
     });
 
     testWidgets('header renders cleanly without overflow on narrow 360dp phone with 220x235 grid', (

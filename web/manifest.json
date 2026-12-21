@@ -1,11 +1,11 @@
 {
-    "name": "color_by_number",
-    "short_name": "color_by_number",
+    "name": "Color by Number: PixArt",
+    "short_name": "PixArt",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Color by Number : PixArt — Pixel coloring game and photo-to-pixel creator.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

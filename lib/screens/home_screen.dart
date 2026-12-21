@@ -6,7 +6,6 @@ import '../painters/artwork_thumbnail_painter.dart';
 import '../services/game_storage_service.dart';
 import '../services/image_converter_service.dart';
 import 'game_screen.dart';
-import 'image_prepare_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -95,23 +94,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
     setState(() => _isLoading = true);
     try {
-      final analysis = await ImageConverterService.analyzeImage(
-        bytes,
+      final customArt = await ImageConverterService.convertImageToArtwork(
+        bytes: bytes,
+        title: 'My Photo Art',
+        targetResolution: ImageConverterService.maxGridWidth,
+        maxColors: 96,
         autoTrimBorders: true,
       );
       if (!mounted) return;
-      setState(() => _isLoading = false);
-
-      final customArt = await Navigator.push<Artwork>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => ImagePrepareScreen(
-            imageBytes: bytes,
-            initialAnalysis: analysis,
-          ),
-        ),
-      );
-      if (customArt == null || !mounted) return;
 
       await GameStorageService.saveCustomArtwork(customArt);
       await _loadAllArtworks();

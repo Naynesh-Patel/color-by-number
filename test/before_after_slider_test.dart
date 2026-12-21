@@ -178,12 +178,11 @@ void main() {
       expect(find.text('Grid'), findsOneWidget);
     });
 
-    testWidgets('GameScreen shows manual Empty vs Colored BeforeAfterGridSlider after Cancel on completion dialog', (
+    testWidgets('GameScreen shows manual Empty vs Colored BeforeAfterGridSlider for gallery artworks and View Pixels on left corner', (
       WidgetTester tester,
     ) async {
       SharedPreferences.setMockInitialValues({});
-      final originalBytes = _makeSyntheticPortraitBytes();
-      final artwork = _makeOneColorArtwork(originalImageBytes: originalBytes);
+      final artwork = _makeOneColorArtwork();
 
       await tester.pumpWidget(
         MaterialApp(
@@ -196,9 +195,12 @@ void main() {
       // Slider is not shown while coloring is incomplete
       expect(find.byType(BeforeAfterGridSlider), findsNothing);
 
-      // Complete all cells using the magic wand button
-      await tester.tap(find.byIcon(Icons.auto_fix_high));
-      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 80)));
+      // Complete all 16 cells using the 6-cell magic wand button (3 taps)
+      for (int i = 0; i < 3; i++) {
+        await tester.tap(find.byIcon(Icons.auto_fix_high));
+        await tester.pump();
+      }
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 120)));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 150));
 
@@ -220,14 +222,49 @@ void main() {
       expect(find.text('Drag Slider to Fill Color'), findsOneWidget);
       expect(find.text('Empty'), findsOneWidget);
       expect(find.text('Colored'), findsOneWidget);
-      // Uses uncolored grid painter rather than original photo
-      expect(find.byType(Image), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('View Pixels')).dx,
+        lessThan(tester.getTopLeft(find.text('Drag Slider to Fill Color')).dx),
+      );
 
       // Toggling back to View Pixels restores grid + Slide Compare button
       await tester.tap(find.text('View Pixels'));
       await tester.pump();
       expect(find.byType(BeforeAfterGridSlider), findsNothing);
       expect(find.text('Slide Compare'), findsOneWidget);
+    });
+
+    testWidgets('GameScreen omits slide bar animation on uploaded custom images after Cancel', (
+      WidgetTester tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final originalBytes = _makeSyntheticPortraitBytes();
+      final customArtwork = _makeOneColorArtwork(originalImageBytes: originalBytes);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GameScreen(artwork: customArtwork),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      for (int i = 0; i < 3; i++) {
+        await tester.tap(find.byIcon(Icons.auto_fix_high));
+        await tester.pump();
+      }
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 120)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(BeforeAfterGridSlider), findsNothing);
+      expect(find.text('Drag Slider to Fill Color'), findsNothing);
+      expect(find.text('Slide Compare'), findsNothing);
+      expect(find.text('View Pixels'), findsNothing);
     });
   });
 }

@@ -13,7 +13,7 @@ class ColorByNumberApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Color by Number: Paint Games',
+      title: 'Color by Number: PixArt',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
