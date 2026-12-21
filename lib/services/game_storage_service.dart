@@ -32,21 +32,35 @@ class GameStorageService {
   static Future<void> saveArtworkProgress(Artwork artwork) async {
     final prefs = await SharedPreferences.getInstance();
     final key = '$_keyProgressPrefix${artwork.id}';
-    final jsonStr = jsonEncode(artwork.coloredGrid);
-    await prefs.setString(key, jsonStr);
+    await prefs.setString(key, 'b64:${artwork.exportProgressB64()}');
   }
 
   static Future<void> loadArtworkProgress(Artwork artwork) async {
     final prefs = await SharedPreferences.getInstance();
     final key = '$_keyProgressPrefix${artwork.id}';
-    final jsonStr = prefs.getString(key);
-    if (jsonStr != null) {
+    final stored = prefs.getString(key);
+    if (stored != null) {
       try {
-        final List<dynamic> raw = jsonDecode(jsonStr);
-        for (int y = 0; y < artwork.height && y < raw.length; y++) {
-          final row = raw[y] as List;
-          for (int x = 0; x < artwork.width && x < row.length; x++) {
-            artwork.coloredGrid[y][x] = row[x] as bool;
+        if (stored.startsWith('b64:')) {
+          final b64 = stored.substring(4);
+          final expectedLen = (artwork.width * artwork.height + 7) >> 3;
+          if (base64Decode(b64).length != expectedLen) {
+            await prefs.remove(key);
+            return;
+          }
+          artwork.importProgressB64(b64);
+        } else {
+          final List<dynamic> raw = jsonDecode(stored);
+          if (raw.length != artwork.height ||
+              (raw.isNotEmpty && (raw.first as List).length != artwork.width)) {
+            await prefs.remove(key);
+            return;
+          }
+          for (int y = 0; y < artwork.height; y++) {
+            final row = raw[y] as List;
+            for (int x = 0; x < artwork.width; x++) {
+              artwork.setCellFilled(x, y, row[x] as bool);
+            }
           }
         }
       } catch (e) {

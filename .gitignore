@@ -2,3 +2,15 @@
 node_modules/
 *.log
 package-lock.json
+
+# Dart / Flutter tooling, cache & build outputs
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+build/
+*.iml
+.idea/
+coverage/

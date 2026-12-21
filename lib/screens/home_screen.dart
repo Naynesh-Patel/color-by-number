@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../data/default_artworks.dart';
@@ -7,6 +6,7 @@ import '../painters/artwork_thumbnail_painter.dart';
 import '../services/game_storage_service.dart';
 import '../services/image_converter_service.dart';
 import 'game_screen.dart';
+import 'image_prepare_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -27,6 +27,7 @@ class _HomeScreenState extends State<HomeScreen> {
     'Games',
     'Animals',
     'Love & Cute',
+    'Fairytale',
     'Custom',
   ];
 
@@ -39,7 +40,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadAllArtworks() async {
     setState(() => _isLoading = true);
 
-    final defaults = DefaultArtworks.getArtworks();
+    final defaults = await DefaultArtworks.getArtworks();
     for (final art in defaults) {
       await GameStorageService.loadArtworkProgress(art);
     }
@@ -51,6 +52,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final coins = await GameStorageService.getCoins();
 
+    if (!mounted) return;
     setState(() {
       _artworks = [...defaults, ...customs];
       _coins = coins;
@@ -91,157 +93,52 @@ class _HomeScreenState extends State<HomeScreen> {
     final bytes = await picked.readAsBytes();
     if (!mounted) return;
 
-    _showCustomizationDialog(bytes);
-  }
-
-  void _showCustomizationDialog(Uint8List bytes) {
-    int resolution = 48;
-    int colors = 16;
-    final titleController = TextEditingController(text: 'My Photo Art');
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDlgState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Row(
-            children: [
-              Icon(Icons.tune, color: Color(0xFF6C5CE7)),
-              SizedBox(width: 8),
-              Text(
-                'Convert to Color by Number',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: titleController,
-                  decoration: const InputDecoration(
-                    labelText: 'Artwork Title',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Detail Resolution:', style: TextStyle(fontWeight: FontWeight.bold)),
-                    Text(
-                      resolution >= 60
-                          ? '$resolution (High Detail)'
-                          : resolution >= 40
-                              ? '$resolution (Medium)'
-                              : '$resolution (Retro Pixel)',
-                      style: const TextStyle(color: Color(0xFF6C5CE7), fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-                Slider(
-                  min: 24,
-                  max: 72,
-                  divisions: 6,
-                  value: resolution.toDouble(),
-                  onChanged: (v) => setDlgState(() => resolution = v.toInt()),
-                ),
-                const Text(
-                  '💡 Real photos of people look best at 48 to 72 resolution.',
-                  style: TextStyle(fontSize: 11, color: Colors.grey),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Color Palette Count:', style: TextStyle(fontWeight: FontWeight.bold)),
-                    Text(
-                      '$colors Colors',
-                      style: const TextStyle(color: Color(0xFF6C5CE7), fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-                Slider(
-                  min: 6,
-                  max: 24,
-                  divisions: 9,
-                  value: colors.toDouble(),
-                  onChanged: (v) => setDlgState(() => colors = v.toInt()),
-                ),
-                const Text(
-                  '💡 More colors capture skin tones, clothing, and natural lighting.',
-                  style: TextStyle(fontSize: 11, color: Colors.grey),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF6C5CE7),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              onPressed: () async {
-                Navigator.pop(ctx);
-                _processCustomImage(
-                  bytes: bytes,
-                  title: titleController.text,
-                  size: resolution,
-                  colorCount: colors,
-                );
-              },
-              child: const Text('Convert & Play'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _processCustomImage({
-    required Uint8List bytes,
-    required String title,
-    required int size,
-    required int colorCount,
-  }) async {
+    setState(() => _isLoading = true);
     try {
-      final customArt = await ImageConverterService.convertImageToArtwork(
-        bytes: bytes,
-        title: title,
-        targetWidth: size,
-        colorCount: colorCount,
+      final analysis = await ImageConverterService.analyzeImage(
+        bytes,
+        autoTrimBorders: true,
       );
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+
+      final customArt = await Navigator.push<Artwork>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ImagePrepareScreen(
+            imageBytes: bytes,
+            initialAnalysis: analysis,
+          ),
+        ),
+      );
+      if (customArt == null || !mounted) return;
 
       await GameStorageService.saveCustomArtwork(customArt);
       await _loadAllArtworks();
-
       if (!mounted) return;
-      _openGame(customArt);
+      await _openGame(customArt);
     } catch (e) {
       if (!mounted) return;
+      setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error generating artwork: $e')),
+        SnackBar(content: Text('Could not load image: $e')),
       );
     }
   }
 
-  void _openGame(Artwork artwork) async {
-    final result = await Navigator.push(
+  Future<void> _openGame(Artwork artwork) async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => GameScreen(artwork: artwork),
+        builder: (_) => GameScreen(
+          key: ValueKey(artwork.id),
+          artwork: artwork,
+        ),
       ),
     );
 
-    if (result == true) {
-      _loadAllArtworks();
+    if (mounted) {
+      await _loadAllArtworks();
     }
   }
 
@@ -320,8 +217,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 1. SHOWCASE BEFORE & AFTER BANNER (from screenshots)
-                    _buildShowcaseBanner(),
+                    // 1. SHOWCASE BEFORE & AFTER BANNER
+                    if (_artworks.isNotEmpty) _buildShowcaseBanner(),
 
                     const SizedBox(height: 16),
 
@@ -370,7 +267,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // Wildlife Studios Showcase Card (Screenshot 2: Before & After Strawberry)
   Widget _buildShowcaseBanner() {
     final strawberry = _artworks.firstWhere(
       (a) => a.id == 'strawberry',
@@ -423,8 +319,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           const SizedBox(height: 12),
-
-          // Before & After container
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -434,7 +328,6 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                // Before (Grey Outline)
                 Column(
                   children: [
                     SizedBox(
@@ -443,7 +336,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: CustomPaint(
                         painter: ArtworkThumbnailPainter(
                           artwork: strawberry,
-                          showFullColor: false,
+                          showUncolored: true,
                         ),
                       ),
                     ),
@@ -458,15 +351,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ],
                 ),
-
-                // Arrow
                 const Icon(
                   Icons.arrow_forward_rounded,
                   color: Color(0xFF6C5CE7),
                   size: 28,
                 ),
-
-                // After (Full Color)
                 Column(
                   children: [
                     SizedBox(
@@ -560,17 +449,21 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Preview Image
+            // Preview Image (clean full artwork without split animation)
             Expanded(
               child: Center(
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: AspectRatio(
-                    aspectRatio: 1,
-                    child: CustomPaint(
-                      painter: ArtworkThumbnailPainter(
-                        artwork: artwork,
-                        showFullColor: isDone,
+                  padding: const EdgeInsets.all(14),
+                  child: RepaintBoundary(
+                    child: AspectRatio(
+                      aspectRatio: artwork.width > 0 && artwork.height > 0
+                          ? artwork.width / artwork.height
+                          : 1.0,
+                      child: CustomPaint(
+                        painter: ArtworkThumbnailPainter(
+                          artwork: artwork,
+                          showFullColor: true,
+                        ),
                       ),
                     ),
                   ),

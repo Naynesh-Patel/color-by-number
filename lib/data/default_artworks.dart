@@ -1,8 +1,21 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/artwork.dart';
 
 class DefaultArtworks {
-  static List<Artwork> getArtworks() {
+  static const String legacyArtworksAssetPath = 'assets/legacy_artworks.json';
+  static const String newArtworksAssetPath = 'assets/new_artworks.json';
+  static const Set<String> allowedCategories = {
+    'Food',
+    'Animals',
+    'Love & Cute',
+    'Games',
+    'Fairytale',
+  };
+
+  /// Returns built-in synchronous fallback artworks.
+  static List<Artwork> getLegacyArtworks() {
     return [
       _createStrawberry(),
       _createPixelSword(),
@@ -12,6 +25,151 @@ class DefaultArtworks {
       _createCupcake(),
       _createGameController(),
     ];
+  }
+
+  /// Loads the 7 built-in artworks (using crisp 72x72 HD `legacy_artworks.json`
+  /// when available, falling back to synchronous legacy grids on error) and
+  /// safely appends validated entries from `assets/new_artworks.json`.
+  static Future<List<Artwork>> getArtworks({
+    AssetBundle? bundle,
+    String? jsonOverride,
+  }) async {
+    final activeBundle = bundle ?? rootBundle;
+    List<Artwork> baseArtworks = getLegacyArtworks();
+
+    if (jsonOverride == null) {
+      try {
+        final rawLegacy = await activeBundle.loadString(legacyArtworksAssetPath);
+        final decodedLegacy = jsonDecode(rawLegacy);
+        if (decodedLegacy is List) {
+          final parsedLegacy = <Artwork>[];
+          final legacyIds = <String>{};
+          for (final item in decodedLegacy) {
+            final validated = _tryParseValidatedArtwork(item, legacyIds);
+            if (validated != null) {
+              legacyIds.add(validated.id);
+              parsedLegacy.add(validated);
+            }
+          }
+          if (parsedLegacy.length == baseArtworks.length) {
+            baseArtworks = parsedLegacy;
+          }
+        }
+      } catch (e) {
+        debugPrint(
+          'Failed to load $legacyArtworksAssetPath, using inline fallback: $e',
+        );
+      }
+    }
+
+    final seenIds = <String>{for (final art in baseArtworks) art.id};
+    final List<Artwork> newArtworks = [];
+
+    try {
+      final rawJson =
+          jsonOverride ?? await activeBundle.loadString(newArtworksAssetPath);
+      final decoded = jsonDecode(rawJson);
+      if (decoded is! List) {
+        return baseArtworks;
+      }
+
+      for (final item in decoded) {
+        final validated = _tryParseValidatedArtwork(item, seenIds);
+        if (validated != null) {
+          seenIds.add(validated.id);
+          newArtworks.add(validated);
+        }
+      }
+    } catch (e) {
+      debugPrint(
+        'Failed to load $newArtworksAssetPath, using base artworks: $e',
+      );
+      return baseArtworks;
+    }
+
+    return [...baseArtworks, ...newArtworks];
+  }
+
+  static Artwork? _tryParseValidatedArtwork(
+    dynamic rawItem,
+    Set<String> seenIds,
+  ) {
+    if (rawItem is! Map) return null;
+    final map = Map<String, dynamic>.from(rawItem);
+
+    try {
+      final id = map['id'];
+      final title = map['title'];
+      final category = map['category'];
+      final width = map['width'];
+      final height = map['height'];
+      final colorsRaw = map['colors'];
+
+      if (id is! String || id.trim().isEmpty) return null;
+      if (seenIds.contains(id)) return null;
+      if (title is! String || title.trim().isEmpty) return null;
+      if (category is! String || !allowedCategories.contains(category)) {
+        return null;
+      }
+      if (width is! int || height is! int || width <= 0 || height <= 0) {
+        return null;
+      }
+      if (colorsRaw is! List || colorsRaw.isEmpty) return null;
+
+      final Set<int> paletteIds = {};
+      for (final c in colorsRaw) {
+        if (c is! Map) return null;
+        final cMap = Map<String, dynamic>.from(c);
+        final cid = cMap['id'];
+        final cVal = cMap['color'];
+        // Reserve 0 strictly for empty/transparent cells; palette IDs must be >= 1
+        if (cid is! int || cid < 1 || cVal is! int) return null;
+        if (!paletteIds.add(cid)) return null;
+      }
+
+      final Set<int> referencedColorIds = {};
+      final expectedCells = width * height;
+
+      if (map['gridB64'] is String) {
+        final gridBytes = base64Decode(map['gridB64'] as String);
+        if (gridBytes.length != expectedCells) return null;
+
+        for (final v in gridBytes) {
+          if (v == 0) continue;
+          if (!paletteIds.contains(v)) return null;
+          referencedColorIds.add(v);
+        }
+      } else if (map['grid'] is List) {
+        final rows = map['grid'] as List;
+        if (rows.length != height) return null;
+        int cellCount = 0;
+
+        for (final row in rows) {
+          if (row is! List || row.length != width) return null;
+          for (final cell in row) {
+            if (cell is! int || cell < 0) return null;
+            cellCount++;
+            if (cell == 0) continue;
+            if (!paletteIds.contains(cell)) return null;
+            referencedColorIds.add(cell);
+          }
+        }
+        if (cellCount != expectedCells) return null;
+      } else {
+        return null;
+      }
+
+      // Every declared palette color (1..N) must be referenced in the grid
+      if (referencedColorIds.isEmpty ||
+          referencedColorIds.length != paletteIds.length) {
+        return null;
+      }
+
+      return Artwork.fromJson(map);
+    } catch (e) {
+      debugPrint('Skipping invalid artwork entry in $newArtworksAssetPath: $e');
+      return null;
+    }
   }
 
   // 1. STRAWBERRY (from screenshots)
